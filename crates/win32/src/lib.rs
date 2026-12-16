@@ -1,6 +1,7 @@
 //! Win32-слой Glide: перечисление окон, глобальный хоткей, активация.
 
 pub mod activation;
+pub mod alt_tab;
 pub mod backdrop;
 pub mod dialog;
 pub mod enumerate;
@@ -11,6 +12,7 @@ pub mod preview;
 pub mod system;
 
 pub use activation::{ActivationService, ForegroundApi, Win32Foreground};
+pub use alt_tab::AltTabHook;
 pub use backdrop::{find_window, set_backdrop, set_rounded_region, BackdropError};
 pub use enumerate::Win32WindowSource;
 pub use hotkey::{HotkeyError, HotkeyListener};

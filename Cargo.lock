@@ -674,7 +674,7 @@ dependencies = [
 
 [[package]]
 name = "glide"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "eframe",
  "glide-config",
@@ -687,7 +687,7 @@ dependencies = [
 
 [[package]]
 name = "glide-config"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "glide-core",
  "serde",
@@ -696,11 +696,11 @@ dependencies = [
 
 [[package]]
 name = "glide-core"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "glide-ui"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "egui",
  "glide-core",
@@ -708,7 +708,7 @@ dependencies = [
 
 [[package]]
 name = "glide-win32"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "glide-core",
  "windows",

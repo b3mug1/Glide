@@ -21,6 +21,7 @@ use glide_ui::{
     keyboard_events, panel_size, show_panel, Metrics, PanelStyle, RenderModel, UserAction,
 };
 use glide_win32::dialog;
+use glide_win32::AltTabHook;
 use glide_win32::{
     active_monitor_work_area, animations_enabled, current_pid, find_window, set_backdrop,
     set_rounded_region, system_prefers_dark, transparency_enabled, ActivationService,
@@ -47,6 +48,14 @@ struct App {
     /// `None` — пауза или хоткей занят.
     hotkey: Option<HotkeyListener>,
     hotkey_def: Hotkey,
+    /// Перехват Alt+Tab; `None` — выключен в настройках или пауза.
+    alt_tab: Option<AltTabHook>,
+    /// Commit, пришедший в одном кадре с Open: исполняется кадром позже, иначе отложенная
+    /// команда Focus для панели перебила бы активацию выбранного окна.
+    deferred: Vec<InputEvent>,
+    /// Панель открыта по Alt+Tab. Фокус в этом режиме не запрашивается: winit для этого
+    /// шлёт синтетическое нажатие Alt, которое хук принял бы за отпускание.
+    held_mode: bool,
     hotkey_tx: Sender<InputEvent>,
     tray: Tray,
     config_dir: PathBuf,
@@ -94,11 +103,19 @@ impl App {
             .unwrap_or_default();
         let tray = Tray::new(&cc.egui_ctx)?;
         // Занятый хоткей не фатален: приложение остаётся в трее, откуда его можно переназначить.
+        let alt_tab = if config.alt_tab {
+            start_alt_tab(&hk_tx)
+        } else {
+            None
+        };
         let hotkey = match HotkeyListener::spawn(hotkey_def, hk_tx.clone()) {
             Ok(listener) => Some(listener),
             Err(e) => {
-                dialog::warn(hotkey_problem(&e));
-                tray.set_paused(true);
+                // С работающим Alt+Tab занятый хоткей не мешает — сообщение не нужно.
+                if alt_tab.is_none() {
+                    dialog::warn(hotkey_problem(&e));
+                    tray.set_paused(true);
+                }
                 None
             }
         };
@@ -131,6 +148,9 @@ impl App {
             open_started: None,
             hotkey,
             hotkey_def,
+            alt_tab,
+            deferred: Vec::new(),
+            held_mode: false,
             hotkey_tx: hk_tx,
             tray,
             config_dir,
@@ -185,25 +205,29 @@ impl App {
                     }
                 }
                 TrayAction::Pause => {
-                    if self.hotkey.take().is_some() {
+                    if self.listening() {
+                        self.hotkey = None;
+                        self.alt_tab = None;
                         self.dispatch(ctx, InputEvent::Cancel);
                     } else {
-                        self.register_hotkey();
+                        self.start_listening();
                     }
-                    self.tray.set_paused(self.hotkey.is_none());
-                    self.log(|| format!("paused={}", self.hotkey.is_none()));
+                    self.tray.set_paused(!self.listening());
+                    self.log(|| format!("paused={}", !self.listening()));
                 }
                 TrayAction::Restart => {
                     // Хоткей освобождается до запуска нового процесса, иначе тот увидит конфликт.
-                    let was_registered = self.hotkey.take().is_some();
+                    let was_listening = self.listening();
+                    self.hotkey = None;
+                    self.alt_tab = None;
                     match std::env::current_exe().and_then(|exe| Command::new(exe).spawn()) {
                         Ok(_) => ctx.send_viewport_cmd(ViewportCommand::Close),
                         Err(e) => {
                             dialog::warn(format!("Не удалось перезапустить Glide: {e}"));
-                            if was_registered {
-                                self.register_hotkey();
+                            if was_listening {
+                                self.start_listening();
                             }
-                            self.tray.set_paused(self.hotkey.is_none());
+                            self.tray.set_paused(!self.listening());
                         }
                     }
                 }
@@ -212,10 +236,18 @@ impl App {
         }
     }
 
-    fn register_hotkey(&mut self) {
+    fn listening(&self) -> bool {
+        self.hotkey.is_some() || self.alt_tab.is_some()
+    }
+
+    fn start_listening(&mut self) {
+        if self.config.alt_tab {
+            self.alt_tab = start_alt_tab(&self.hotkey_tx);
+        }
         match HotkeyListener::spawn(self.hotkey_def, self.hotkey_tx.clone()) {
             Ok(listener) => self.hotkey = Some(listener),
-            Err(e) => dialog::warn(hotkey_problem(&e)),
+            Err(e) if self.alt_tab.is_none() => dialog::warn(hotkey_problem(&e)),
+            Err(_) => {}
         }
     }
 
@@ -434,7 +466,9 @@ impl App {
         self.resize_and_center(ctx);
         self.seen_focus = false;
         self.last_refresh = Instant::now();
-        ctx.send_viewport_cmd(ViewportCommand::Focus);
+        if !self.held_mode {
+            ctx.send_viewport_cmd(ViewportCommand::Focus);
+        }
     }
 
     /// «Скрытие» — окно 1×1 за пределами экрана. `Visible(false)` не годится: скрытое окно
@@ -516,9 +550,20 @@ impl eframe::App for App {
         self.collect_icons(ctx);
         self.sync_region(ctx);
 
+        for ev in std::mem::take(&mut self.deferred) {
+            self.dispatch(ctx, ev);
+        }
+        let mut opened_now = false;
         while let Ok((ev, at)) = self.rx.try_recv() {
-            if ev == InputEvent::Open && !self.is_active() {
+            if matches!(ev, InputEvent::Open | InputEvent::OpenHeld) && !self.is_active() {
+                self.held_mode = ev == InputEvent::OpenHeld;
                 self.open_started = Some(at);
+                opened_now = true;
+            }
+            if opened_now && (ev == InputEvent::Commit || !self.deferred.is_empty()) {
+                self.deferred.push(ev);
+                ctx.request_repaint();
+                continue;
             }
             self.dispatch(ctx, ev);
         }
@@ -609,6 +654,12 @@ impl eframe::App for App {
 /// Переменные окружения имеют приоритет над config.toml (замеры, отладка).
 fn env_or<T>(name: &str, parse: impl FnOnce(&str) -> Option<T>) -> Option<T> {
     std::env::var(name).ok().and_then(|v| parse(&v))
+}
+
+fn start_alt_tab(tx: &Sender<InputEvent>) -> Option<AltTabHook> {
+    AltTabHook::spawn(tx.clone())
+        .map_err(|e| dialog::warn(format!("Не удалось включить Alt+Tab: {e}")))
+        .ok()
 }
 
 fn hotkey_problem(e: &glide_win32::HotkeyError) -> String {

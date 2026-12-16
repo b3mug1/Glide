@@ -18,6 +18,8 @@ pub const VERSION: u32 = 1;
 pub struct ConfigV1 {
     pub version: u32,
     pub hotkey: String,
+    /// Открывать панель по Alt+Tab вместо системного переключателя (FR-14).
+    pub alt_tab: bool,
     pub theme_id: String,
     pub appearance: Appearance,
     pub animation: Animation,
@@ -50,6 +52,7 @@ impl Default for ConfigV1 {
         Self {
             version: VERSION,
             hotkey: "ctrl+alt+space".into(),
+            alt_tab: false,
             theme_id: "system".into(),
             appearance: Appearance::default(),
             animation: Animation::default(),

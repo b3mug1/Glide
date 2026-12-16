@@ -2,6 +2,8 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InputEvent {
     Open,
+    /// Открытие по Alt+Tab: панель живёт, пока зажат Alt, и фокус не забирает.
+    OpenHeld,
     Next,
     Previous,
     Commit,

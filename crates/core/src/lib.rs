@@ -1,6 +1,7 @@
 //! Платформо-независимое ядро Glide: модели, фильтры, реестр окон и state machine.
 
-pub mod activation;
+mod activation;
+pub mod alt_tab;
 pub mod anim;
 pub mod filter;
 pub mod icons;

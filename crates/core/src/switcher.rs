@@ -79,8 +79,8 @@ impl Switcher {
         windows: impl FnOnce() -> Vec<WindowEntry>,
     ) -> Outcome {
         match event {
-            InputEvent::Open if self.is_active() => self.step(1),
-            InputEvent::Open => self.open(windows()),
+            InputEvent::Open | InputEvent::OpenHeld if self.is_active() => self.step(1),
+            InputEvent::Open | InputEvent::OpenHeld => self.open(windows()),
             InputEvent::Next => self.step(1),
             InputEvent::Previous => self.step(-1),
             InputEvent::Commit => self.commit(),

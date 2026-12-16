@@ -8,12 +8,14 @@ use windows::Win32::Graphics::Gdi::{MonitorFromWindow, MONITOR_DEFAULTTONEAREST}
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetWindow, GetWindowLongPtrW, GetWindowTextW,
     GetWindowThreadProcessId, IsWindowVisible, GWL_EXSTYLE, GW_OWNER, WS_EX_APPWINDOW,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
 };
 
 use crate::to_id;
 
-/// Источник окон на базе `EnumWindows` (порядок — Z-order сверху вниз).
+/// Источник окон на базе `EnumWindows`. Порядок — Z-order сверху вниз, но окна «поверх всех»
+/// идут в конце: они выше остальных независимо от того, когда ими пользовались, и иначе
+/// сдвигали бы «предыдущее окно» со второй позиции.
 #[derive(Default)]
 pub struct Win32WindowSource;
 
@@ -31,8 +33,15 @@ impl WindowSource for Win32WindowSource {
             // Частичный список лучше падения; следующий refresh попробует снова.
             return out;
         }
+        out.sort_by_cached_key(|w| w.id.is_some_and(is_topmost));
         out
     }
+}
+
+fn is_topmost(id: glide_core::WindowId) -> bool {
+    // SAFETY: для исчезнувшего окна возвращается 0.
+    let ex = unsafe { GetWindowLongPtrW(crate::to_hwnd(id), GWL_EXSTYLE) } as u32;
+    ex & WS_EX_TOPMOST.0 != 0
 }
 
 unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
