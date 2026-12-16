@@ -8,7 +8,9 @@ license.workspace = true
 aeroswitch-core.workspace = true
 aeroswitch-win32.workspace = true
 aeroswitch-ui.workspace = true
+aeroswitch-config.workspace = true
 eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts"] }
+tray-icon = { version = "0.28.0", default-features = false }
 
 [lints]
 workspace = true

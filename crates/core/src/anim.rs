@@ -24,6 +24,15 @@ impl AnimTimings {
         disappear: Duration::ZERO,
     };
 
+    /// Умножает все длительности на `factor` (настройка `animation.duration_scale`).
+    pub fn scaled(self, factor: f32) -> AnimTimings {
+        AnimTimings {
+            appear: self.appear.mul_f32(factor),
+            select: self.select.mul_f32(factor),
+            disappear: self.disappear.mul_f32(factor),
+        }
+    }
+
     pub fn for_motion(enabled: bool) -> AnimTimings {
         if enabled {
             Self::DEFAULT

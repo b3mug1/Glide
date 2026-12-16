@@ -2,6 +2,7 @@
 
 pub mod activation;
 pub mod backdrop;
+pub mod dialog;
 pub mod enumerate;
 pub mod hotkey;
 pub mod icons;

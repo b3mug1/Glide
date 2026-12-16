@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/win32", "crates/ui", "apps/aeroswitch", "spikes/capture"]
+members = ["crates/core", "crates/config", "crates/win32", "crates/ui", "apps/aeroswitch", "spikes/capture"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,6 +9,7 @@ license = "MIT"
 
 [workspace.dependencies]
 aeroswitch-core = { path = "crates/core" }
+aeroswitch-config = { path = "crates/config" }
 aeroswitch-win32 = { path = "crates/win32" }
 aeroswitch-ui = { path = "crates/ui" }
 

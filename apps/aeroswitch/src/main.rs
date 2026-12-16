@@ -1,11 +1,17 @@
 //! AeroSwitch: фоновый переключатель окон. Ctrl+Alt+Space открывает горизонтальную панель.
-//! Dev-сборка остаётся консольной (выход — Ctrl+C); трей и GUI-subsystem появятся позже.
+//! Управление приложением — из трея. Release-сборка без консоли, debug-сборка — с ней.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod tray;
 
 use std::collections::{HashMap, HashSet};
-use std::sync::mpsc::{self, Receiver};
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use aeroswitch_config::ConfigV1;
 use aeroswitch_core::{
     ease_out, fit_rect, progress, AnimTimings, FilterConfig, Hotkey, IconKey, InputEvent, LruCache,
     Outcome, PxRect, State, Switcher, ThemeMode, ThemeTokens, WindowId, WindowRegistry,
@@ -13,12 +19,14 @@ use aeroswitch_core::{
 use aeroswitch_ui::{
     keyboard_events, panel_size, show_panel, Metrics, PanelStyle, RenderModel, UserAction,
 };
+use aeroswitch_win32::dialog;
 use aeroswitch_win32::{
     active_monitor_work_area, animations_enabled, current_pid, find_window, set_backdrop,
     set_rounded_region, system_prefers_dark, transparency_enabled, ActivationService,
     HotkeyListener, IconService, Thumbnail, Win32Foreground, Win32WindowSource,
 };
 use eframe::egui::{self, Pos2, Vec2, ViewportCommand};
+use tray::{Tray, TrayAction};
 
 /// Позиция «припаркованного» окна.
 const PARKING: Pos2 = Pos2::new(-32000.0, -32000.0);
@@ -36,7 +44,13 @@ struct App {
     rx: Receiver<(InputEvent, Instant)>,
     /// Момент хоткея, с которого меряется задержка появления (NFR-01).
     open_started: Option<Instant>,
-    _hotkey: HotkeyListener,
+    /// `None` — пауза или хоткей занят.
+    hotkey: Option<HotkeyListener>,
+    hotkey_def: Hotkey,
+    hotkey_tx: Sender<InputEvent>,
+    tray: Tray,
+    config_dir: PathBuf,
+    config: ConfigV1,
     metrics: Metrics,
     icon_service: IconService,
     icon_cache: LruCache<IconKey, egui::TextureHandle>,
@@ -70,10 +84,24 @@ struct App {
 impl App {
     fn new(
         cc: &eframe::CreationContext<'_>,
+        config_dir: PathBuf,
+        config: ConfigV1,
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
         let (hk_tx, hk_rx) = mpsc::channel();
-        let hotkey = HotkeyListener::spawn(hotkey_from_env(), hk_tx)?;
+        let hotkey_def = env_or("AEROSWITCH_HOTKEY", Hotkey::parse)
+            .or_else(|| Hotkey::parse(&config.hotkey))
+            .unwrap_or_default();
+        let tray = Tray::new(&cc.egui_ctx)?;
+        // Занятый хоткей не фатален: приложение остаётся в трее, откуда его можно переназначить.
+        let hotkey = match HotkeyListener::spawn(hotkey_def, hk_tx.clone()) {
+            Ok(listener) => Some(listener),
+            Err(e) => {
+                dialog::warn(hotkey_problem(&e));
+                tray.set_paused(true);
+                None
+            }
+        };
         // Мост: событие хоткея будит UI-поток, даже если окно скрыто.
         let (tx, rx) = mpsc::channel();
         let ctx = cc.egui_ctx.clone();
@@ -91,7 +119,8 @@ impl App {
                     ctx.request_repaint();
                 }
             })?;
-        let preview_enabled = std::env::var("AEROSWITCH_PREVIEW").is_ok_and(|v| v == "dwm");
+        let preview_enabled =
+            env_or("AEROSWITCH_PREVIEW", |v| Some(v == "dwm")).unwrap_or(config.previews.enabled);
         let icon_ctx = cc.egui_ctx.clone();
         let icon_service = IconService::spawn(move || icon_ctx.request_repaint())?;
         Ok(Self {
@@ -100,8 +129,14 @@ impl App {
             activation: ActivationService::win32(),
             rx,
             open_started: None,
-            _hotkey: hotkey,
+            hotkey,
+            hotkey_def,
+            hotkey_tx: hk_tx,
+            tray,
+            config_dir,
             metrics: Metrics {
+                icon: config.appearance.icon_size,
+                radius: config.appearance.radius,
                 preview_h: if preview_enabled { 150.0 } else { 0.0 },
                 ..Metrics::default()
             },
@@ -113,13 +148,14 @@ impl App {
             preview_failed: None,
             preview_ready: false,
             preview_dest: None,
-            blur_wanted: std::env::var("AEROSWITCH_BLUR").map_or(true, |v| v != "off"),
+            blur_wanted: env_or("AEROSWITCH_BLUR", |v| Some(v != "off"))
+                .unwrap_or(config.appearance.blur),
             backdrop_active: false,
             region_size: None,
-            theme_mode: std::env::var("AEROSWITCH_THEME")
-                .ok()
-                .and_then(|s| ThemeMode::parse(&s))
+            theme_mode: env_or("AEROSWITCH_THEME", ThemeMode::parse)
+                .or_else(|| ThemeMode::parse(&config.theme_id))
                 .unwrap_or(ThemeMode::System),
+            config,
             theme: ThemeTokens::DARK,
             timings: AnimTimings::DEFAULT,
             appear_started: None,
@@ -138,6 +174,51 @@ impl App {
         }
     }
 
+    fn handle_tray(&mut self, ctx: &egui::Context) {
+        while let Ok(action) = self.tray.actions.try_recv() {
+            self.log(|| format!("tray {action:?}"));
+            match action {
+                TrayAction::Settings => {
+                    let path = self.config_dir.join(aeroswitch_config::FILE_NAME);
+                    if let Err(e) = Command::new("notepad.exe").arg(&path).spawn() {
+                        dialog::warn(format!("Не удалось открыть {}: {e}", path.display()));
+                    }
+                }
+                TrayAction::Pause => {
+                    if self.hotkey.take().is_some() {
+                        self.dispatch(ctx, InputEvent::Cancel);
+                    } else {
+                        self.register_hotkey();
+                    }
+                    self.tray.set_paused(self.hotkey.is_none());
+                    self.log(|| format!("paused={}", self.hotkey.is_none()));
+                }
+                TrayAction::Restart => {
+                    // Хоткей освобождается до запуска нового процесса, иначе тот увидит конфликт.
+                    let was_registered = self.hotkey.take().is_some();
+                    match std::env::current_exe().and_then(|exe| Command::new(exe).spawn()) {
+                        Ok(_) => ctx.send_viewport_cmd(ViewportCommand::Close),
+                        Err(e) => {
+                            dialog::warn(format!("Не удалось перезапустить AeroSwitch: {e}"));
+                            if was_registered {
+                                self.register_hotkey();
+                            }
+                            self.tray.set_paused(self.hotkey.is_none());
+                        }
+                    }
+                }
+                TrayAction::Quit => ctx.send_viewport_cmd(ViewportCommand::Close),
+            }
+        }
+    }
+
+    fn register_hotkey(&mut self) {
+        match HotkeyListener::spawn(self.hotkey_def, self.hotkey_tx.clone()) {
+            Ok(listener) => self.hotkey = Some(listener),
+            Err(e) => dialog::warn(hotkey_problem(&e)),
+        }
+    }
+
     fn dispatch(&mut self, ctx: &egui::Context, event: InputEvent) {
         let registry = &mut self.registry;
         let outcome = self.switcher.handle(event, || registry.refresh());
@@ -151,7 +232,9 @@ impl App {
             Outcome::Show => {
                 // Тема и Reduce Motion опрашиваются при каждом показе: смена применяется без перезапуска.
                 self.theme = self.theme_mode.resolve(system_prefers_dark());
-                self.timings = AnimTimings::for_motion(animations_enabled());
+                self.timings =
+                    AnimTimings::for_motion(animations_enabled() && self.config.animation.enabled)
+                        .scaled(self.config.animation.duration_scale);
                 ctx.set_visuals(if self.theme == ThemeTokens::LIGHT {
                     egui::Visuals::light()
                 } else {
@@ -429,6 +512,7 @@ impl eframe::App for App {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.handle_tray(ctx);
         self.collect_icons(ctx);
         self.sync_region(ctx);
 
@@ -522,15 +606,30 @@ impl eframe::App for App {
     }
 }
 
-/// До появления config.toml (FR-12) хоткей можно переопределить через `AEROSWITCH_HOTKEY`.
-fn hotkey_from_env() -> Hotkey {
-    std::env::var("AEROSWITCH_HOTKEY")
-        .ok()
-        .and_then(|s| Hotkey::parse(&s))
-        .unwrap_or_default()
+/// Переменные окружения имеют приоритет над config.toml (замеры, отладка).
+fn env_or<T>(name: &str, parse: impl FnOnce(&str) -> Option<T>) -> Option<T> {
+    std::env::var(name).ok().and_then(|v| parse(&v))
+}
+
+fn hotkey_problem(e: &aeroswitch_win32::HotkeyError) -> String {
+    format!(
+        "{e}.\n\nВыберите другую комбинацию: значок AeroSwitch в трее → «Открыть настройки», \
+         измените hotkey, сохраните файл и нажмите «Перезапустить»."
+    )
 }
 
 fn main() {
+    let Some(config_dir) = aeroswitch_config::config_dir() else {
+        dialog::warn_blocking(
+            "Не удалось определить папку настроек: переменная APPDATA не задана.",
+        );
+        std::process::exit(1);
+    };
+    let loaded = aeroswitch_config::load(&config_dir);
+    if let Some(warning) = loaded.warning {
+        dialog::warn(warning);
+    }
+    let config = loaded.config;
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size(Vec2::splat(1.0))
@@ -545,10 +644,10 @@ fn main() {
     let result = eframe::run_native(
         "AeroSwitch",
         options,
-        Box::new(|cc| Ok(Box::new(App::new(cc)?))),
+        Box::new(move |cc| Ok(Box::new(App::new(cc, config_dir, config)?))),
     );
     if let Err(e) = result {
-        eprintln!("ошибка запуска: {e}. Если хоткей Ctrl+Alt+Space занят, закройте занявшее его приложение.");
+        dialog::warn_blocking(&format!("Ошибка запуска AeroSwitch: {e}"));
         std::process::exit(1);
     }
 }
