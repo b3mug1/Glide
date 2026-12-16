@@ -2,7 +2,7 @@ use std::fmt;
 use std::sync::mpsc::{self, Sender};
 use std::thread::{self, JoinHandle};
 
-use aeroswitch_core::{Hotkey, InputEvent};
+use glide_core::{Hotkey, InputEvent};
 use windows::Win32::Foundation::{ERROR_HOTKEY_ALREADY_REGISTERED, LPARAM, WPARAM};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -73,7 +73,7 @@ impl HotkeyListener {
     pub fn spawn(hotkey: Hotkey, tx: Sender<InputEvent>) -> Result<Self, HotkeyError> {
         let (ready_tx, ready_rx) = mpsc::channel::<Result<u32, HotkeyError>>();
         let handle = thread::Builder::new()
-            .name("aeroswitch-hotkey".into())
+            .name("glide-hotkey".into())
             .spawn(move || run(hotkey, tx, ready_tx))
             .map_err(|_| HotkeyError::ThreadFailed)?;
         match ready_rx.recv() {

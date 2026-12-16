@@ -1,4 +1,4 @@
-//! Платформо-независимое ядро AeroSwitch: модели, фильтры, реестр окон и state machine.
+//! Платформо-независимое ядро Glide: модели, фильтры, реестр окон и state machine.
 
 pub mod activation;
 pub mod anim;

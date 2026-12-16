@@ -1,4 +1,4 @@
-//! Win32-слой AeroSwitch: перечисление окон, глобальный хоткей, активация.
+//! Win32-слой Glide: перечисление окон, глобальный хоткей, активация.
 
 pub mod activation;
 pub mod backdrop;
@@ -21,7 +21,7 @@ pub use system::{animations_enabled, system_prefers_dark, transparency_enabled};
 
 use std::ffi::c_void;
 
-use aeroswitch_core::WindowId;
+use glide_core::WindowId;
 use windows::Win32::Foundation::HWND;
 
 pub(crate) fn to_hwnd(id: WindowId) -> HWND {

@@ -13,7 +13,7 @@ use windows::Win32::Graphics::Dwm::{
 };
 use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
 use windows::Win32::UI::Controls::MARGINS;
-use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
+use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetWindowThreadProcessId};
 
 #[derive(Debug)]
 pub struct BackdropError(pub windows::core::Error);
@@ -26,11 +26,24 @@ impl fmt::Display for BackdropError {
 
 impl std::error::Error for BackdropError {}
 
-/// Окно приложения по заголовку (окно создаёт eframe, HWND напрямую недоступен слою приложения).
+/// Окно текущего процесса по заголовку (окно создаёт eframe, HWND напрямую недоступен слою
+/// приложения). Чужие окна с тем же заголовком пропускаются.
 pub fn find_window(title: &str) -> Option<HWND> {
     let wide: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
     // SAFETY: строка заканчивается нулём и живёт до конца вызова.
-    unsafe { FindWindowW(None, windows::core::PCWSTR(wide.as_ptr())).ok() }
+    unsafe {
+        let title = windows::core::PCWSTR(wide.as_ptr());
+        let mut after = None;
+        while let Ok(hwnd) = FindWindowExW(None, after, None, title) {
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            if pid == crate::current_pid() {
+                return Some(hwnd);
+            }
+            after = Some(hwnd);
+        }
+        None
+    }
 }
 
 fn set_attr<T>(
@@ -88,6 +101,6 @@ pub fn set_rounded_region(hwnd: HWND, size_px: Option<(i32, i32, i32)>) {
 mod tests {
     #[test]
     fn missing_window_is_none() {
-        assert!(super::find_window("AeroSwitch-no-such-window-title").is_none());
+        assert!(super::find_window("Glide-no-such-window-title").is_none());
     }
 }

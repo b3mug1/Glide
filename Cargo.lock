@@ -25,47 +25,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
-name = "aeroswitch"
-version = "0.1.0"
-dependencies = [
- "aeroswitch-config",
- "aeroswitch-core",
- "aeroswitch-ui",
- "aeroswitch-win32",
- "eframe",
- "tray-icon",
-]
-
-[[package]]
-name = "aeroswitch-config"
-version = "0.1.0"
-dependencies = [
- "aeroswitch-core",
- "serde",
- "toml",
-]
-
-[[package]]
-name = "aeroswitch-core"
-version = "0.1.0"
-
-[[package]]
-name = "aeroswitch-ui"
-version = "0.1.0"
-dependencies = [
- "aeroswitch-core",
- "egui",
-]
-
-[[package]]
-name = "aeroswitch-win32"
-version = "0.1.0"
-dependencies = [
- "aeroswitch-core",
- "windows",
-]
-
-[[package]]
 name = "ahash"
 version = "0.8.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -711,6 +670,48 @@ dependencies = [
  "khronos_api",
  "log",
  "xml-rs",
+]
+
+[[package]]
+name = "glide"
+version = "0.2.0"
+dependencies = [
+ "eframe",
+ "glide-config",
+ "glide-core",
+ "glide-ui",
+ "glide-win32",
+ "tray-icon",
+ "winresource",
+]
+
+[[package]]
+name = "glide-config"
+version = "0.2.0"
+dependencies = [
+ "glide-core",
+ "serde",
+ "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
+name = "glide-core"
+version = "0.2.0"
+
+[[package]]
+name = "glide-ui"
+version = "0.2.0"
+dependencies = [
+ "egui",
+ "glide-core",
+]
+
+[[package]]
+name = "glide-win32"
+version = "0.2.0"
+dependencies = [
+ "glide-core",
+ "windows",
 ]
 
 [[package]]
@@ -2064,6 +2065,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "toml"
+version = "1.2.3+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "26b1f26e9485c1fa43ee89fe76e9f3fb9e2e52bb227f8594b4d687496b83d073"
+dependencies = [
+ "indexmap",
+ "serde_core",
+ "serde_spanned",
+ "toml_datetime 1.1.3+spec-1.1.0",
+ "toml_parser",
+ "toml_writer",
+ "winnow 1.0.5",
+]
+
+[[package]]
 name = "toml_datetime"
 version = "0.7.5+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2717,6 +2733,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "winresource"
+version = "0.1.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a2bc6d36480b829272a5bdabf08e6dca8004761c1da7e35efef800540c66221b"
+dependencies = [
+ "toml 1.2.3+spec-1.1.0",
+ "version_check",
 ]
 
 [[package]]

@@ -5,7 +5,7 @@ use std::ffi::c_void;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
-use aeroswitch_core::{alpha_from_mask_if_missing, bgra_to_rgba, IconImage, IconKey, WindowId};
+use glide_core::{alpha_from_mask_if_missing, bgra_to_rgba, IconImage, IconKey, WindowId};
 use windows::core::PWSTR;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, LPARAM, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -216,7 +216,7 @@ impl IconService {
         let (req_tx, req_rx) = mpsc::channel::<(IconKey, WindowId, u32)>();
         let (res_tx, res_rx) = mpsc::channel();
         thread::Builder::new()
-            .name("aeroswitch-icons".into())
+            .name("glide-icons".into())
             .spawn(move || {
                 for (key, hwnd, pid) in req_rx {
                     if res_tx.send((key, extract_icon(hwnd, pid))).is_err() {
@@ -243,7 +243,7 @@ mod tests {
     /// Проверка на реальных окнах: хотя бы одно окно рабочего стола отдаёт иконку без паники.
     #[test]
     fn extracts_some_icon_from_real_windows() {
-        use aeroswitch_core::{FilterConfig, WindowRegistry};
+        use glide_core::{FilterConfig, WindowRegistry};
         let mut reg = WindowRegistry::new(
             crate::Win32WindowSource,
             FilterConfig::new(crate::current_pid()),

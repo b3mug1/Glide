@@ -90,9 +90,9 @@ spike, не заранее.
 
 Условия: Windows 11, один монитор 1920×1080 при 125% DPI, release-сборка. Тестовое окно — собственное окно
 (tkinter, жёлтый фон, 640×400 логических), чтобы не трогать окна пользователя. Воспроизведение: код
-`apps/aeroswitch` (`AEROSWITCH_PREVIEW=dwm`) и `spikes/capture`. Это **один прогон на одной машине**, не статистика.
+`apps/glide` (`GLIDE_PREVIEW=dwm`) и `spikes/capture`. Это **один прогон на одной машине**, не статистика.
 
-### Backend A — DWM thumbnails (реализован в приложении за флагом `AEROSWITCH_PREVIEW=dwm`)
+### Backend A — DWM thumbnails (реализован в приложении за флагом `GLIDE_PREVIEW=dwm`)
 
 | Вопрос | Результат |
 |---|---|

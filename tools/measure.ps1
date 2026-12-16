@@ -1,11 +1,11 @@
 <#
  T-007: замер задержки открытия панели, CPU и памяти в простое (NFR-01, NFR-03, NFR-04).
- Запуск:  powershell -File tools/measure.ps1 [-Exe path\to\aeroswitch.exe] [-IdleSeconds 20] [-Opens 30]
+ Запуск:  powershell -File tools/measure.ps1 [-Exe path\to\glide.exe] [-IdleSeconds 20] [-Opens 30]
  Хоткей для замеров — Ctrl+Alt+Shift+F11 (не конфликтует с дефолтным). Заголовки окон не логируются.
  Результат — «на этой машине»; эталонное железо ТЗ (раздел 16) ещё не зафиксировано.
 #>
 param(
-  [string]$Exe = "target\release\aeroswitch.exe",
+  [string]$Exe = "target\release\glide.exe",
   [int]$IdleSeconds = 20,
   [int]$Opens = 30
 )
@@ -14,8 +14,8 @@ function Press([byte]$vk) { [W.K]::keybd_event($vk,0,0,[UIntPtr]::Zero); [W.K]::
 function Hold([byte]$vk,[bool]$up) { [W.K]::keybd_event($vk,0,$(if($up){2}else{0}),[UIntPtr]::Zero) }
 
 $log = [IO.Path]::GetTempFileName()
-$env:AEROSWITCH_HOTKEY = "ctrl+alt+shift+f11"
-$env:AEROSWITCH_TRACE = "1"
+$env:GLIDE_HOTKEY = "ctrl+alt+shift+f11"
+$env:GLIDE_TRACE = "1"
 $p = Start-Process -FilePath $Exe -PassThru -RedirectStandardError $log -WindowStyle Hidden
 try {
   Start-Sleep -Seconds 4   # старт процесса не входит в NFR-01 («без холодного запуска»)

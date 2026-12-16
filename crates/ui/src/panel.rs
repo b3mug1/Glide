@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 
-use aeroswitch_core::{IconKey, InputEvent, Rgba, State, ThemeTokens, WindowEntry};
 use egui::{
     epaint::StrokeKind, Align2, Color32, CornerRadius, FontId, Frame, Id, Margin, Rect, Sense,
     Stroke, Vec2,
 };
+use glide_core::{IconKey, InputEvent, Rgba, State, ThemeTokens, WindowEntry};
 
 use crate::RenderModel;
 
@@ -149,7 +149,7 @@ pub fn show_panel(
                 if let Some(sel) = model.selected {
                     // Плавающая подложка выделения (раздел 6): едет к выбранной ячейке.
                     let x = ctx.animate_value_with_time(
-                        Id::new("aeroswitch_selection_x"),
+                        Id::new("glide_selection_x"),
                         sel as f32 * cell.x,
                         select_secs,
                     );
@@ -177,7 +177,7 @@ pub fn show_panel(
                             ui.scroll_to_rect(rect, None);
                         }
                         let scale = ctx.animate_value_with_time(
-                            Id::new(("aeroswitch_icon_scale", i)),
+                            Id::new(("glide_icon_scale", i)),
                             if selected { 1.1 } else { 1.0 },
                             select_secs,
                         );

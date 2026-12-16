@@ -1,11 +1,11 @@
 [package]
-name = "aeroswitch-config"
+name = "glide-config"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-aeroswitch-core.workspace = true
+glide-core.workspace = true
 serde = { version = "1", features = ["derive"] }
 toml = "0.9"
 

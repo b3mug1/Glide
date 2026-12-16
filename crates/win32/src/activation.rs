@@ -1,4 +1,4 @@
-use aeroswitch_core::{ActivationError, ActivationOutcome, WindowId};
+use glide_core::{ActivationError, ActivationOutcome, WindowId};
 use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYEVENTF_KEYUP, VK_MENU};
 use windows::Win32::UI::WindowsAndMessaging::{
     IsIconic, IsWindow, SetForegroundWindow, ShowWindow, SW_RESTORE,

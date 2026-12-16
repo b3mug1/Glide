@@ -1,4 +1,4 @@
-//! AeroSwitch: фоновый переключатель окон. Ctrl+Alt+Space открывает горизонтальную панель.
+//! Glide: фоновый переключатель окон. Ctrl+Alt+Space открывает горизонтальную панель.
 //! Управление приложением — из трея. Release-сборка без консоли, debug-сборка — с ней.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -11,21 +11,21 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use aeroswitch_config::ConfigV1;
-use aeroswitch_core::{
+use eframe::egui::{self, Pos2, Vec2, ViewportCommand};
+use glide_config::ConfigV1;
+use glide_core::{
     ease_out, fit_rect, progress, AnimTimings, FilterConfig, Hotkey, IconKey, InputEvent, LruCache,
     Outcome, PxRect, State, Switcher, ThemeMode, ThemeTokens, WindowId, WindowRegistry,
 };
-use aeroswitch_ui::{
+use glide_ui::{
     keyboard_events, panel_size, show_panel, Metrics, PanelStyle, RenderModel, UserAction,
 };
-use aeroswitch_win32::dialog;
-use aeroswitch_win32::{
+use glide_win32::dialog;
+use glide_win32::{
     active_monitor_work_area, animations_enabled, current_pid, find_window, set_backdrop,
     set_rounded_region, system_prefers_dark, transparency_enabled, ActivationService,
     HotkeyListener, IconService, Thumbnail, Win32Foreground, Win32WindowSource,
 };
-use eframe::egui::{self, Pos2, Vec2, ViewportCommand};
 use tray::{Tray, TrayAction};
 
 /// Позиция «припаркованного» окна.
@@ -56,14 +56,14 @@ struct App {
     icon_cache: LruCache<IconKey, egui::TextureHandle>,
     /// Ключи, для которых иконка уже запрошена (в т.ч. неудачно — повторно не просим).
     icon_requested: HashSet<IconKey>,
-    /// Spike этапа 3: превью DWM-миниатюрой (`AEROSWITCH_PREVIEW=dwm`), по умолчанию выключено.
+    /// Spike этапа 3: превью DWM-миниатюрой (`GLIDE_PREVIEW=dwm`), по умолчанию выключено.
     preview_enabled: bool,
     thumb: Option<(WindowId, Thumbnail)>,
     /// Окно, для которого превью уже не удалось — повторно не пробуем в этом показе.
     preview_failed: Option<WindowId>,
     preview_ready: bool,
     preview_dest: Option<PxRect>,
-    /// Пользователь разрешил blur (`AEROSWITCH_BLUR=off` отключает).
+    /// Пользователь разрешил blur (`GLIDE_BLUR=off` отключает).
     blur_wanted: bool,
     /// Системный blur сейчас реально включён на окне.
     backdrop_active: bool,
@@ -89,7 +89,7 @@ impl App {
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
         let (hk_tx, hk_rx) = mpsc::channel();
-        let hotkey_def = env_or("AEROSWITCH_HOTKEY", Hotkey::parse)
+        let hotkey_def = env_or("GLIDE_HOTKEY", Hotkey::parse)
             .or_else(|| Hotkey::parse(&config.hotkey))
             .unwrap_or_default();
         let tray = Tray::new(&cc.egui_ctx)?;
@@ -105,13 +105,13 @@ impl App {
         // Мост: событие хоткея будит UI-поток, даже если окно скрыто.
         let (tx, rx) = mpsc::channel();
         let ctx = cc.egui_ctx.clone();
-        let trace = std::env::var_os("AEROSWITCH_TRACE").is_some();
+        let trace = std::env::var_os("GLIDE_TRACE").is_some();
         thread::Builder::new()
-            .name("aeroswitch-bridge".into())
+            .name("glide-bridge".into())
             .spawn(move || {
                 for ev in hk_rx {
                     if trace {
-                        eprintln!("[aeroswitch] hotkey event {ev:?}");
+                        eprintln!("[glide] hotkey event {ev:?}");
                     }
                     if tx.send((ev, Instant::now())).is_err() {
                         break;
@@ -120,7 +120,7 @@ impl App {
                 }
             })?;
         let preview_enabled =
-            env_or("AEROSWITCH_PREVIEW", |v| Some(v == "dwm")).unwrap_or(config.previews.enabled);
+            env_or("GLIDE_PREVIEW", |v| Some(v == "dwm")).unwrap_or(config.previews.enabled);
         let icon_ctx = cc.egui_ctx.clone();
         let icon_service = IconService::spawn(move || icon_ctx.request_repaint())?;
         Ok(Self {
@@ -148,11 +148,11 @@ impl App {
             preview_failed: None,
             preview_ready: false,
             preview_dest: None,
-            blur_wanted: env_or("AEROSWITCH_BLUR", |v| Some(v != "off"))
+            blur_wanted: env_or("GLIDE_BLUR", |v| Some(v != "off"))
                 .unwrap_or(config.appearance.blur),
             backdrop_active: false,
             region_size: None,
-            theme_mode: env_or("AEROSWITCH_THEME", ThemeMode::parse)
+            theme_mode: env_or("GLIDE_THEME", ThemeMode::parse)
                 .or_else(|| ThemeMode::parse(&config.theme_id))
                 .unwrap_or(ThemeMode::System),
             config,
@@ -164,13 +164,13 @@ impl App {
             seen_focus: false,
             pending_keys: Vec::new(),
             shown_count: 0,
-            trace: std::env::var_os("AEROSWITCH_TRACE").is_some(),
+            trace: std::env::var_os("GLIDE_TRACE").is_some(),
         })
     }
 
     fn log(&self, msg: impl FnOnce() -> String) {
         if self.trace {
-            eprintln!("[aeroswitch] {}", msg());
+            eprintln!("[glide] {}", msg());
         }
     }
 
@@ -179,7 +179,7 @@ impl App {
             self.log(|| format!("tray {action:?}"));
             match action {
                 TrayAction::Settings => {
-                    let path = self.config_dir.join(aeroswitch_config::FILE_NAME);
+                    let path = self.config_dir.join(glide_config::FILE_NAME);
                     if let Err(e) = Command::new("notepad.exe").arg(&path).spawn() {
                         dialog::warn(format!("Не удалось открыть {}: {e}", path.display()));
                     }
@@ -199,7 +199,7 @@ impl App {
                     match std::env::current_exe().and_then(|exe| Command::new(exe).spawn()) {
                         Ok(_) => ctx.send_viewport_cmd(ViewportCommand::Close),
                         Err(e) => {
-                            dialog::warn(format!("Не удалось перезапустить AeroSwitch: {e}"));
+                            dialog::warn(format!("Не удалось перезапустить Glide: {e}"));
                             if was_registered {
                                 self.register_hotkey();
                             }
@@ -259,7 +259,7 @@ impl App {
             Outcome::Activate(id) => {
                 // Активируем сразу, панель при этом плавно исчезает поверх (без фокуса).
                 if let Err(e) = self.activation.activate(id) {
-                    eprintln!("[aeroswitch] активация не удалась: {e}");
+                    eprintln!("[glide] активация не удалась: {e}");
                 }
                 self.start_closing(ctx);
             }
@@ -320,7 +320,7 @@ impl App {
         }
         if self.thumb.is_none() && self.preview_failed != Some(id) {
             let t0 = Instant::now();
-            let reg = find_window("AeroSwitch")
+            let reg = find_window("Glide")
                 .ok_or_else(|| "окно панели не найдено".to_string())
                 .and_then(|dest| Thumbnail::register(dest, id).map_err(|e| e.to_string()));
             match reg {
@@ -449,7 +449,7 @@ impl App {
     /// (старая Windows, выключена прозрачность) — непрозрачный фон (fallback из ТЗ).
     fn update_backdrop(&mut self) {
         let want = self.blur_wanted && transparency_enabled();
-        let Some(hwnd) = find_window("AeroSwitch") else {
+        let Some(hwnd) = find_window("Glide") else {
             self.backdrop_active = false;
             return;
         };
@@ -479,7 +479,7 @@ impl App {
         if self.region_size == Some(px) || px.0 < 8 {
             return;
         }
-        if let Some(hwnd) = find_window("AeroSwitch") {
+        if let Some(hwnd) = find_window("Glide") {
             let radius = (f32::from(self.metrics.radius) * ppp).round() as i32;
             set_rounded_region(hwnd, Some((px.0, px.1, radius)));
             self.region_size = Some(px);
@@ -611,21 +611,26 @@ fn env_or<T>(name: &str, parse: impl FnOnce(&str) -> Option<T>) -> Option<T> {
     std::env::var(name).ok().and_then(|v| parse(&v))
 }
 
-fn hotkey_problem(e: &aeroswitch_win32::HotkeyError) -> String {
+fn hotkey_problem(e: &glide_win32::HotkeyError) -> String {
     format!(
-        "{e}.\n\nВыберите другую комбинацию: значок AeroSwitch в трее → «Открыть настройки», \
+        "{e}.\n\nВыберите другую комбинацию: значок Glide в трее → «Открыть настройки», \
          измените hotkey, сохраните файл и нажмите «Перезапустить»."
     )
 }
 
 fn main() {
-    let Some(config_dir) = aeroswitch_config::config_dir() else {
+    let Some(config_dir) = glide_config::config_dir() else {
         dialog::warn_blocking(
             "Не удалось определить папку настроек: переменная APPDATA не задана.",
         );
         std::process::exit(1);
     };
-    let loaded = aeroswitch_config::load(&config_dir);
+    if std::env::var_os("GLIDE_CONFIG_DIR").is_none() {
+        if let Err(e) = glide_config::migrate_legacy(&config_dir) {
+            dialog::warn(format!("Не удалось перенести настройки из AeroSwitch: {e}"));
+        }
+    }
+    let loaded = glide_config::load(&config_dir);
     if let Some(warning) = loaded.warning {
         dialog::warn(warning);
     }
@@ -642,12 +647,12 @@ fn main() {
         ..Default::default()
     };
     let result = eframe::run_native(
-        "AeroSwitch",
+        "Glide",
         options,
         Box::new(move |cc| Ok(Box::new(App::new(cc, config_dir, config)?))),
     );
     if let Err(e) = result {
-        dialog::warn_blocking(&format!("Ошибка запуска AeroSwitch: {e}"));
+        dialog::warn_blocking(&format!("Ошибка запуска Glide: {e}"));
         std::process::exit(1);
     }
 }

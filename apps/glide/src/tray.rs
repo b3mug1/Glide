@@ -52,7 +52,7 @@ impl Tray {
         })));
 
         let icon = TrayIconBuilder::new()
-            .with_tooltip("AeroSwitch")
+            .with_tooltip("Glide")
             .with_icon(Icon::from_rgba(icon_rgba(), SIZE, SIZE)?)
             .with_menu(Box::new(menu))
             .build()?;
@@ -70,18 +70,7 @@ impl Tray {
 
 const SIZE: u32 = 32;
 
-/// Значок рисуется в коде: две перекрывающиеся плитки-«окна».
+/// Логотип 32×32, RGBA (assets/tray.rgba).
 fn icon_rgba() -> Vec<u8> {
-    let mut out = vec![0u8; (SIZE * SIZE * 4) as usize];
-    let mut fill = |x0: u32, y0: u32, color: [u8; 4]| {
-        for y in y0..y0 + 20 {
-            for x in x0..x0 + 20 {
-                let i = ((y * SIZE + x) * 4) as usize;
-                out[i..i + 4].copy_from_slice(&color);
-            }
-        }
-    };
-    fill(2, 2, [120, 180, 255, 255]);
-    fill(10, 10, [10, 110, 230, 255]);
-    out
+    include_bytes!("../../../assets/tray.rgba").to_vec()
 }

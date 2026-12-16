@@ -1,11 +1,11 @@
 [package]
-name = "aeroswitch-win32"
+name = "glide-win32"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-aeroswitch-core.workspace = true
+glide-core.workspace = true
 windows.workspace = true
 
 [lints]

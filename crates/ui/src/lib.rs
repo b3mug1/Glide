@@ -7,7 +7,7 @@ mod panel;
 pub use keys::{keyboard_events, map_key};
 pub use panel::{panel_size, show_panel, Metrics, PanelOutput, PanelStyle, UserAction};
 
-use aeroswitch_core::{State, Switcher, WindowEntry};
+use glide_core::{State, Switcher, WindowEntry};
 
 /// Снимок состояния для рендера: что показывать и что выделено.
 #[derive(Debug, PartialEq, Eq)]

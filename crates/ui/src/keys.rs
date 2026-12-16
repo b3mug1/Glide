@@ -1,5 +1,5 @@
-use aeroswitch_core::InputEvent;
 use egui::{Event, Key, Modifiers};
+use glide_core::InputEvent;
 
 /// FR-03: Tab/Shift+Tab и стрелки — навигация, Enter — подтверждение, Escape — отмена.
 pub fn map_key(key: Key, modifiers: Modifiers) -> Option<InputEvent> {

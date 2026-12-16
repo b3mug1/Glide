@@ -1,17 +1,17 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/config", "crates/win32", "crates/ui", "apps/aeroswitch", "spikes/capture"]
+members = ["crates/core", "crates/config", "crates/win32", "crates/ui", "apps/glide", "spikes/capture"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 
 [workspace.dependencies]
-aeroswitch-core = { path = "crates/core" }
-aeroswitch-config = { path = "crates/config" }
-aeroswitch-win32 = { path = "crates/win32" }
-aeroswitch-ui = { path = "crates/ui" }
+glide-core = { path = "crates/core" }
+glide-config = { path = "crates/config" }
+glide-win32 = { path = "crates/win32" }
+glide-ui = { path = "crates/ui" }
 
 [workspace.dependencies.windows]
 version = "0.61"

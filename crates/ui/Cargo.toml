@@ -1,11 +1,11 @@
 [package]
-name = "aeroswitch-ui"
+name = "glide-ui"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-aeroswitch-core.workspace = true
+glide-core.workspace = true
 egui = { version = "0.31", default-features = false }
 
 [lints]

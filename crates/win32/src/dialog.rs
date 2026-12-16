@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 /// Показывает предупреждение и блокирует вызывающий поток, пока окно не закрыто.
 pub fn warn_blocking(text: &str) {
     let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
-    let (text, title) = (wide(text), wide("AeroSwitch — сообщение"));
+    let (text, title) = (wide(text), wide("Glide — сообщение"));
     // SAFETY: обе строки заканчиваются нулём и живут до конца вызова.
     unsafe {
         MessageBoxW(

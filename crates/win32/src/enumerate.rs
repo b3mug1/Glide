@@ -1,6 +1,6 @@
 use std::ffi::c_void;
 
-use aeroswitch_core::{MonitorId, RawWindow, WindowSource};
+use glide_core::{MonitorId, RawWindow, WindowSource};
 use windows::core::BOOL;
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
@@ -85,7 +85,7 @@ fn read_window(hwnd: HWND) -> RawWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aeroswitch_core::{FilterConfig, WindowRegistry};
+    use glide_core::{FilterConfig, WindowRegistry};
 
     #[test]
     fn real_enumeration_does_not_panic_and_excludes_own_pid() {

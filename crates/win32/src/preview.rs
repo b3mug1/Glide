@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use aeroswitch_core::{PxRect, WindowId};
+use glide_core::{PxRect, WindowId};
 use windows::core::BOOL;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Dwm::{

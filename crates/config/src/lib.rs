@@ -1,4 +1,4 @@
-//! Настройки (раздел 8 ТЗ): `%APPDATA%\AeroSwitch\config.toml`, версия схемы, валидация,
+//! Настройки (раздел 8 ТЗ): `%APPDATA%\Glide\config.toml`, версия схемы, валидация,
 //! атомарная запись. Некорректный файл не приводит к падению: делается резервная копия,
 //! загружаются defaults.
 
@@ -7,7 +7,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use aeroswitch_core::{Hotkey, ThemeMode};
+use glide_core::{Hotkey, ThemeMode};
 use serde::{Deserialize, Serialize};
 
 pub const FILE_NAME: &str = "config.toml";
@@ -108,12 +108,26 @@ pub struct Loaded {
     pub warning: Option<String>,
 }
 
-/// Папка настроек. `AEROSWITCH_CONFIG_DIR` переопределяет её (тесты, portable-запуск).
+/// Папка настроек. `GLIDE_CONFIG_DIR` переопределяет её (тесты, portable-запуск).
 pub fn config_dir() -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os("AEROSWITCH_CONFIG_DIR") {
+    if let Some(dir) = std::env::var_os("GLIDE_CONFIG_DIR") {
         return Some(dir.into());
     }
-    std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("AeroSwitch"))
+    std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("Glide"))
+}
+
+/// Однократно переносит настройки из папки прежнего названия приложения (AeroSwitch),
+/// если в новой папке конфига ещё нет. Старый файл остаётся на месте.
+pub fn migrate_legacy(dir: &Path) -> io::Result<()> {
+    let Some(old) = dir.parent().map(|p| p.join("AeroSwitch").join(FILE_NAME)) else {
+        return Ok(());
+    };
+    let new = dir.join(FILE_NAME);
+    if new.try_exists()? || !old.try_exists()? {
+        return Ok(());
+    }
+    fs::create_dir_all(dir)?;
+    fs::copy(old, new).map(|_| ())
 }
 
 /// Загружает конфиг из `dir`, создавая файл при первом запуске. Никогда не паникует.
@@ -196,10 +210,8 @@ mod tests {
     struct TempDir(PathBuf);
     impl TempDir {
         fn new(name: &str) -> Self {
-            let p = std::env::temp_dir().join(format!(
-                "aeroswitch-config-test-{}-{name}",
-                std::process::id()
-            ));
+            let p = std::env::temp_dir()
+                .join(format!("glide-config-test-{}-{name}", std::process::id()));
             fs::create_dir_all(&p).unwrap();
             Self(p)
         }
@@ -284,6 +296,19 @@ mod tests {
             assert!(c.validate().is_err(), "{c:?}");
         }
         assert!(ConfigV1::default().validate().is_ok());
+    }
+
+    #[test]
+    fn legacy_config_is_copied_once_and_never_overwrites() {
+        let root = TempDir::new("legacy");
+        let (old, new) = (root.0.join("AeroSwitch"), root.0.join("Glide"));
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join(FILE_NAME), "hotkey = \"ctrl+alt+q\"").unwrap();
+        migrate_legacy(&new).unwrap();
+        assert_eq!(load(&new).config.hotkey, "ctrl+alt+q");
+        fs::write(old.join(FILE_NAME), "hotkey = \"ctrl+alt+w\"").unwrap();
+        migrate_legacy(&new).unwrap();
+        assert_eq!(load(&new).config.hotkey, "ctrl+alt+q");
     }
 
     #[test]
