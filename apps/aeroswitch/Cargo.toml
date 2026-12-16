@@ -1,0 +1,14 @@
+[package]
+name = "aeroswitch"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aeroswitch-core.workspace = true
+aeroswitch-win32.workspace = true
+aeroswitch-ui.workspace = true
+eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts"] }
+
+[lints]
+workspace = true
